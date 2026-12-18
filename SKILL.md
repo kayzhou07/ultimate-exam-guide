@@ -23,14 +23,20 @@ metadata:
 
 ---
 
-## Phase 0：快速预扫描 + 前置主动询问（动手前必用 `ask_question`）
+## Phase 0：环境自检 + 快速预扫描 + 前置主动询问（动手前必用 `ask_question`）
 
-拿到用户的课程文件夹（或口头课程需求）后，先做一次快速本地预扫描（仅盘点，不修改原文件）：
+设 `<SKILL_DIR>` 为本 `SKILL.md` 所在目录（例如 `~/.gemini/config/skills/ultimate-exam-guide`、`~/.claude/skills/ultimate-exam-guide` 或 `.agents/skills/ultimate-exam-guide`）。
 
-```bash
-python3 ~/.gemini/config/skills/ultimate-exam-guide/scripts/extract_materials.py \
-  --course-dir "<课程文件夹绝对路径>" --dry-run
-```
+1. **跨平台环境自检**（纯 Python 标准库，无任何外部依赖）：
+   ```bash
+   python3 "<SKILL_DIR>/scripts/check_env.py"
+   ```
+   根据返回的 `recommended_ocr`（`apple_vision` / `tesseract` / `agent_vision`）、`recommended_pdf`（`weasyprint` / `browser_headless` / `html_only`）和 `capabilities` 自动适配当前系统（macOS / Windows / Linux）；若缺少 `pymupdf`（`fitz`）或关键依赖，优先按 `install_hints` 自动安装或明确提示用户。
+2. **快速本地预扫描**（仅盘点，不修改原文件）：
+   ```bash
+   python3 "<SKILL_DIR>/scripts/extract_materials.py" \
+     --course-dir "<课程文件夹绝对路径>" --dry-run
+   ```
 
 随后**在开始大规模提取/撰写之前**，**必须**向用户展示本地已扫描到的文件概况，并主动调用 `ask_question` 一次性向用户确认以下 **3 个前置选择**：
 
@@ -71,18 +77,22 @@ python3 ~/.gemini/config/skills/ultimate-exam-guide/scripts/extract_materials.py
 
 1. **运行全量预处理**：
    ```bash
-   python3 ~/.gemini/config/skills/ultimate-exam-guide/scripts/extract_materials.py \
+   python3 "<SKILL_DIR>/scripts/extract_materials.py" \
      --course-dir "<课程文件夹>" --work-dir "<课程文件夹>/_提取中间数据"
    ```
+   （`.pptx` 即使无 LibreOffice 也会自动走纯 Python XML 兜底提取；若 `ffmpeg` 缺失，清单中会标记 `needs_ffmpeg: true`，可提示安装后再切分长录音。）
 2. **扫描版课本高精度 OCR**（若 `materials_manifest.json` 提示 `needs_ocr: true`）：
-   - 编译并运行 macOS Apple Vision OCR（自动处理坐标系倒序分行，支持中英混排与公式符号）：
+   按 `check_env.py` 返回的 `recommended_ocr` 自动选择路线：
+   - **`apple_vision`（macOS 推荐）**：编译并运行原生 Apple Vision OCR（自动处理坐标系倒序分行，支持中英混排与公式符号）：
      ```bash
      swiftc -O -framework Vision -framework AppKit -framework CoreGraphics \
-       ~/.gemini/config/skills/ultimate-exam-guide/scripts/vision_ocr.swift \
+       "<SKILL_DIR>/scripts/vision_ocr.swift" \
        -o "<work_dir>/vision_ocr"
      "<work_dir>/vision_ocr" "<extracted_pages_dir>" "<work_dir>/textbook_ocr_pages.json"
      ```
-   - 立即读取目录页（TOC），按原书**真实章节页码**拆分为 `chXX_raw.txt`，切勿臆测章节号。
+   - **`tesseract`（Windows / Linux 或无 `swiftc`）**：调用 `tesseract <png> stdout -l chi_sim+eng` 批量识别 `<extracted_pages_dir>/*.png` 并按页保存为 `textbook_ocr_pages.json`。
+   - **`agent_vision`（无本地 OCR 引擎时兜底）**：使用并行 subagent 通过 `read_file` 直接多模态识图读取 `<extracted_pages_dir>/*.png` 整理每页正文。
+   - **立即读取目录页（TOC）**，按原书**真实章节页码**拆分为 `chXX_raw.txt`，切勿臆测章节号。
 3. **老师复习课录音高质量转录**（若有 `audio`）：
    - `extract_materials.py` 已将长音频无损切分为 10 分钟 `.m4a` 分段（`aud_X_seg_XX.m4a`）。
    - **优先并行派发 subagent 调用 `read_file` 直接听取并精校转录每一段音频**（原生多模态听音可避免本地小模型把专业术语听成同音错字），补充累计时间戳 `[HH:MM:SS]`、纠正术语、用 `🔴【老师着重强调】` 标出必考/预警/课后题号、用 `⚪【老师提示略看】` 标出低频项，汇总成 `teacher_emphasis_map.json`。
@@ -110,9 +120,9 @@ python3 ~/.gemini/config/skills/ultimate-exam-guide/scripts/extract_materials.py
 ## Phase 4：编译导出 HTML 与 PDF
 
 - **模式 A（开卷自查版）与 模式 B（一键通关版）**：
-  使用 [md_to_html_pdf.py](./scripts/md_to_html_pdf.py) 将最终 Markdown 编译为离线 HTML（含侧栏目录、离线上下标/分数线公式、彩色重点框、矢量 SVG）和 WeasyPrint 精排 PDF：
+  使用 [md_to_html_pdf.py](./scripts/md_to_html_pdf.py) 将最终 Markdown 编译为离线 HTML（含侧栏目录、离线上下标/分数线公式、彩色重点框、矢量 SVG）和精排 PDF（自动优先使用 `weasyprint`，无 `weasyprint` 时自动回退 Chrome / Edge / Chromium headless `--print-to-pdf`）：
   ```bash
-  python3 ~/.gemini/config/skills/ultimate-exam-guide/scripts/md_to_html_pdf.py \
+  python3 "<SKILL_DIR>/scripts/md_to_html_pdf.py" \
     --md "<最终.md>" --html "<最终.html>" --pdf "<最终.pdf>" \
     --title "<课程名终极复习宝典>" --svg-json "<work_dir>/svgs.json" \
     --mode <openbook|passguide>
@@ -126,7 +136,7 @@ python3 ~/.gemini/config/skills/ultimate-exam-guide/scripts/extract_materials.py
 
 1. **100% 题目覆盖率 + HTML/LaTeX 零残留核验**：
    ```bash
-   python3 ~/.gemini/config/skills/ultimate-exam-guide/scripts/audit_coverage.py \
+   python3 "<SKILL_DIR>/scripts/audit_coverage.py" \
      --inventory "<work_dir>/all_questions_inventory.json" \
      --target "<最终主文件>" --html "<最终.html>" \
      --pdf "<最终.pdf>" --preview-dir "<work_dir>/qa_previews"

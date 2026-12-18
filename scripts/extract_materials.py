@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import zipfile
 import xml.etree.ElementTree as ET
@@ -137,21 +138,62 @@ def preprocess_materials(manifest: dict, work_dir: Path):
             out_txt.write_text("\n".join(chunks), encoding="utf-8")
             tb["extracted_text"] = str(out_txt)
 
-    # 2. Slides conversion (.ppt/.pptx -> PDF -> text)
+def find_soffice() -> str | None:
+    """Locate LibreOffice soffice binary across macOS, Linux, and Windows."""
+    for cand in [
+        "soffice",
+        "libreoffice",
+        "/Applications/LibreOffice.app/Contents/MacOS/soffice",
+        rf"{os.environ.get('ProgramFiles', r'C:\Program Files')}\LibreOffice\program\soffice.exe",
+        rf"{os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')}\LibreOffice\program\soffice.exe",
+    ]:
+        if os.path.sep in cand or (os.path.altsep and os.path.altsep in cand):
+            if os.path.isfile(cand):
+                return cand
+        else:
+            found = shutil.which(cand)
+            if found:
+                return found
+    return None
+
+
+def extract_pptx_xml_fallback(pptx_path: Path) -> str:
+    """Pure-Python stdlib fallback to extract slide text from .pptx archives."""
+    slides_out = []
+    with zipfile.ZipFile(pptx_path, "r") as zf:
+        slide_names = sorted(
+            [n for n in zf.namelist() if re.match(r"^ppt/slides/slide\d+\.xml$", n)],
+            key=lambda n: int(re.search(r"slide(\d+)\.xml$", n).group(1)),
+        )
+        for idx, name in enumerate(slide_names, 1):
+            root = ET.fromstring(zf.read(name))
+            texts = [elem.text.strip() for elem in root.iter() if elem.tag.endswith("}t") and elem.text and elem.text.strip()]
+            slides_out.append(f"--- Slide {idx} ---\n" + "\n".join(texts))
+    return "\n".join(slides_out)
+
+
+    # 2. Slides conversion (.ppt/.pptx -> PDF -> text, with pure-Python .pptx XML fallback)
     slides_dir = work_dir / "slides_extracted"
     slides_dir.mkdir(exist_ok=True)
     ppt_files = [s["path"] for s in manifest["categories"]["slides"] if s["ext"] in {".ppt", ".pptx"}]
     if ppt_files:
-        soffice = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
-        if os.path.exists(soffice):
+        soffice = find_soffice()
+        if soffice:
             subprocess.run(
                 [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(slides_dir), *ppt_files],
                 check=False,
             )
+    converted_stems = set()
     for pdf_p in sorted(slides_dir.glob("*.pdf")):
         doc = fitz.open(str(pdf_p))
         txt = "\n".join(f"--- Slide {i+1} ---\n{pg.get_text().strip()}" for i, pg in enumerate(doc))
         (slides_dir / f"{pdf_p.stem}.txt").write_text(txt, encoding="utf-8")
+        converted_stems.add(pdf_p.stem)
+    for ppt_str in ppt_files:
+        ppt_p = Path(ppt_str)
+        if ppt_p.suffix.lower() == ".pptx" and ppt_p.stem not in converted_stems:
+            txt = extract_pptx_xml_fallback(ppt_p)
+            (slides_dir / f"{ppt_p.stem}.txt").write_text(txt, encoding="utf-8")
 
     # 3. Past exams & exercises extraction (.pdf / .docx)
     ex_dir = work_dir / "exams_and_exercises"
@@ -172,10 +214,16 @@ def preprocess_materials(manifest: dict, work_dir: Path):
     # 4. Audio chunking (10-min segments via ffmpeg for reliable native read_file)
     aud_dir = work_dir / "audio_chunks"
     aud_dir.mkdir(exist_ok=True)
+    ffprobe_bin = shutil.which("ffprobe") or ("/opt/homebrew/bin/ffprobe" if os.path.exists("/opt/homebrew/bin/ffprobe") else None)
+    ffmpeg_bin = shutil.which("ffmpeg") or ("/opt/homebrew/bin/ffmpeg" if os.path.exists("/opt/homebrew/bin/ffmpeg") else None)
     for idx, aud in enumerate(manifest["categories"]["audio"]):
         p = Path(aud["path"])
+        if not ffprobe_bin or not ffmpeg_bin:
+            aud["needs_ffmpeg"] = True
+            aud["chunks"] = [str(p)]
+            continue
         dur_str = subprocess.check_output(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(p)],
+            [ffprobe_bin, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(p)],
             text=True,
         ).strip()
         dur = float(dur_str) if dur_str else 0.0
@@ -183,7 +231,7 @@ def preprocess_materials(manifest: dict, work_dir: Path):
         if dur > 620:
             seg_pattern = str(aud_dir / f"aud_{idx}_seg_%02d.m4a")
             subprocess.run(
-                ["ffmpeg", "-y", "-i", str(p), "-f", "segment", "-segment_time", "600", "-c", "copy", "-reset_timestamps", "1", seg_pattern],
+                [ffmpeg_bin, "-y", "-i", str(p), "-f", "segment", "-segment_time", "600", "-c", "copy", "-reset_timestamps", "1", seg_pattern],
                 check=True,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,

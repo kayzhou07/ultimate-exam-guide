@@ -8,7 +8,9 @@ import html
 import json
 import os
 import re
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 GREEK_MAP = {
@@ -361,9 +363,57 @@ function filterToc(q){q=q.trim().toLowerCase();document.querySelectorAll('.sideb
     print(f"[OK] HTML written: {args.html} ({len(full_html)} chars)")
 
     if args.pdf:
-        weasy = "/opt/homebrew/bin/weasyprint"
-        subprocess.run([weasy, args.html, args.pdf], check=True)
-        print(f"[OK] PDF written: {args.pdf} ({os.path.getsize(args.pdf)} bytes)")
+        pdf_abs = str(Path(args.pdf).resolve())
+        html_abs = Path(args.html).resolve()
+        weasy = shutil.which("weasyprint") or next(
+            (p for p in ("/opt/homebrew/bin/weasyprint", "/usr/local/bin/weasyprint") if os.path.exists(p)),
+            None,
+        )
+        if weasy:
+            subprocess.run([weasy, str(html_abs), pdf_abs], check=True)
+            print(f"[OK] PDF written via weasyprint: {pdf_abs} ({os.path.getsize(pdf_abs)} bytes)")
+        else:
+            prog_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+            prog_x86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+            local_app = os.environ.get("LOCALAPPDATA", "")
+            browser = next(
+                (
+                    b
+                    for b in [
+                        shutil.which("google-chrome"),
+                        shutil.which("chromium"),
+                        shutil.which("chromium-browser"),
+                        shutil.which("msedge"),
+                        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+                        rf"{prog_files}\Google\Chrome\Application\chrome.exe",
+                        rf"{prog_x86}\Google\Chrome\Application\chrome.exe",
+                        rf"{local_app}\Google\Chrome\Application\chrome.exe",
+                        rf"{prog_files}\Microsoft\Edge\Application\msedge.exe",
+                        rf"{prog_x86}\Microsoft\Edge\Application\msedge.exe",
+                    ]
+                    if b and os.path.exists(b)
+                ),
+                None,
+            )
+            if not browser:
+                raise SystemExit(
+                    "[ERROR] No PDF renderer found (weasyprint or Chrome/Edge/Chromium). "
+                    "HTML was still written; install weasyprint or Chrome/Edge to export PDF."
+                )
+            subprocess.run(
+                [
+                    browser,
+                    "--headless",
+                    "--disable-gpu",
+                    "--no-pdf-header-footer",
+                    f"--print-to-pdf={pdf_abs}",
+                    html_abs.as_uri(),
+                ],
+                check=True,
+            )
+            print(f"[OK] PDF written via headless browser: {pdf_abs} ({os.path.getsize(pdf_abs)} bytes)")
 
 
 if __name__ == "__main__":

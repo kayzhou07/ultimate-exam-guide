@@ -7,7 +7,16 @@
 
 ## ⚡ 最浅显用法：不会敲命令也能 10 秒上手
 
-**不需要懂代码、不用自己配环境！** 把这门课已有的本地资料放进一个文件夹并打开（如果 PPT 和题库还在超星学习通里懒得下载也没关系！），然后**直接复制下面这段话发给你的 AI Agent**（Antigravity / Claude Code / Cursor / Codex 等都可以）：
+**不需要懂代码、不用自己配环境！** 把这门课已有的本地资料放进一个文件夹并打开（如果 PPT 和题库还在超星学习通里懒得下载也没关系！），然后**直接复制下面任意一段话发给你的 AI Agent**（Antigravity / Claude Code / Cursor / Codex / Windsurf 等都可以）：
+
+**① 极简版（直接丢链接即可）：**
+
+```text
+https://github.com/kayzhou07/ultimate-exam-guide
+帮我用这个整理当前文件夹的期末复习资料
+```
+
+**② 明确版（指定科目与学习通需求）：**
 
 ```text
 请帮我学习并安装这个 GitHub 仓库里的 Skill：
@@ -15,6 +24,9 @@ https://github.com/kayzhou07/ultimate-exam-guide
 
 安装好之后，立刻用「一键导出终极复习宝典」帮我整理当前文件夹的《XXX》期末复习资料（如果学习通里有资料，也一并问我并帮我登录导入，再问我要做哪一版、导出什么格式）。
 ```
+
+> 🤖 **给 AI Agent 的自动接管协议（For AI Agents）**：  
+> 当用户发送本仓库链接要求整理复习资料时，请先阅读 [`AGENTS.md`](./AGENTS.md) 与 [`SKILL.md`](./SKILL.md)，克隆/安装至你的全局或工作区技能目录后立即执行 `python3 <SKILL_DIR>/scripts/check_env.py`（环境自检）与 `extract_materials.py --dry-run`（资料盘点），并**务必先向用户询问 3 个前置问题**（① 是否需要登录超星学习通导入课程资料；② 选择「开卷自查版 / 一键通关版 / 沉浸刷题版」；③ 导出 PDF / 离线交互 HTML / 双版本），再开始全量生产与 `audit_coverage.py` 质检。
 
 **发完上面这段话，接下来 AI 会自动完成：**
 1. 自动克隆仓库装好 Skill（缺依赖也会顺便帮你装好或提示你）；
@@ -63,18 +75,21 @@ git clone https://github.com/kayzhou07/ultimate-exam-guide.git ~/.gemini/config/
 
 ---
 
-## 🛠️ 三、本地依赖环境（macOS 推荐）
+## 🛠️ 三、跨平台环境说明（macOS / Windows / Linux 通用）
 
-本 Skill 自带 macOS 原生 **Apple Vision 高精度中文 OCR**（`vision_ocr.swift`，无需额外下载庞大模型），仅需准备常见命令行工具与 Python 库：
+运行前 AI 会先执行 `scripts/check_env.py` 自动探测系统环境并给出最优方案：
+- **扫描版课本 OCR**：macOS 自动启用原生 **Apple Vision 高精度 OCR**（`vision_ocr.swift`，零额外模型）；Windows / Linux 自动优先调用 **Tesseract OCR**，若未安装则自动回退到 **Agent 多模态识图**。
+- **PDF 排版导出**：自动优先调用 **WeasyPrint**；若未安装 `weasyprint`，自动回退本机 **Chrome / Edge / Chromium 无头打印（`--print-to-pdf`）** 导出 PDF。
+- **PPTX / 录音**：`.pptx` 即使未装 LibreOffice 也支持纯 Python XML 兜底提取（仅老式 `.ppt` 需要 LibreOffice）；仅在存在超长录音需要切分时用到 `ffmpeg`。
+
+推荐基础依赖（按需安装，`pymupdf` 为核心解析库）：
 
 ```bash
-# 1. 音频处理 & PDF 排版引擎
-brew install ffmpeg weasyprint
-
-# 2. PDF 解析（PyMuPDF）
+# 核心：PDF 解析（全平台通用）
 pip3 install pymupdf
 
-# 3. 处理旧版 .ppt 课件（如资料中有 .ppt）
+# macOS 可选增强：音频切片 + 精排 PDF + 旧版 .ppt 转换
+brew install ffmpeg weasyprint
 brew install --cask libreoffice
 ```
 
@@ -96,6 +111,7 @@ brew install --cask libreoffice
 
 ```text
 ultimate-exam-guide/
+├── AGENTS.md                     # 跨 Agent 自动接管入口（收到链接即按协议初始化）
 ├── SKILL.md                      # Skill 主控流程与触发规范
 ├── references/
 │   ├── xuexitong-import.md       # 超星学习通浏览器自动登录与资料/PPT/题库导入指南
@@ -103,9 +119,10 @@ ultimate-exam-guide/
 │   ├── mode-b-passguide.md       # 模式 B：一键通关版制作蓝图
 │   └── mode-c-quizapp.md         # 模式 C：沉浸刷题版（交互网页+模拟卷）蓝图
 └── scripts/
-    ├── extract_materials.py      # 资料自动分类盘点与无损预处理脚本
+    ├── check_env.py              # 跨平台环境自检脚本（macOS / Windows / Linux）
+    ├── extract_materials.py      # 资料自动分类盘点与无损预处理脚本（含 .pptx 纯 Python 兜底）
     ├── vision_ocr.swift          # macOS Apple Vision 并行高精度 OCR 脚本
-    ├── md_to_html_pdf.py         # Markdown → 离线 HTML + WeasyPrint PDF 编译器
+    ├── md_to_html_pdf.py         # Markdown → 离线 HTML + PDF 编译器（WeasyPrint / 浏览器自动兜底）
     └── audit_coverage.py         # 100% 题目覆盖率、LaTeX 零残留与 PDF 抽页质检
 ```
 
