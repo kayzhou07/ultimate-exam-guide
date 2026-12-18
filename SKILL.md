@@ -23,7 +23,13 @@ metadata:
 
 ---
 
-## Phase 0：环境自检 + 快速预扫描 + 前置主动询问（动手前必用 `ask_question`）
+## Phase 0：能力分级自检 + 快速预扫描 + 前置主动询问（动手前必用 `ask_question`）
+
+> **零回传铁律**：绝不探测、读取或回传用户所用模型名称或任何隐私数据。
+
+0. **能力分级自适应判定**：
+   - 若当前运行环境为**纯网页对话（无 Shell 终端、无文件读写权限）**（如网页版豆包/DeepSeek/千问）：立即加载并执行 [web-chat-fallback.md](./references/web-chat-fallback.md)，进入「纯网页多轮微批陪跑模式」。
+   - 若具备本地工具执行权限：立即加载 [adaptive-tiers.md](./references/adaptive-tiers.md)（激活 **Tier 1 全模型强制保底层**；若当前具备强长程推理、多 subagent 并发调度与原生多模态识图听音能力，同时激活 **Tier 2 高智能模型上限解锁层**）。
 
 设 `<SKILL_DIR>` 为本 `SKILL.md` 所在目录（例如 `~/.gemini/config/skills/ultimate-exam-guide`、`~/.claude/skills/ultimate-exam-guide` 或 `.agents/skills/ultimate-exam-guide`）。
 
@@ -104,16 +110,17 @@ metadata:
 
 ---
 
-## Phase 3：按所选模式加载蓝图并深度生产
+## Phase 3：按所选模式加载蓝图与金标准样板并分章生产
 
-**渐进式加载**：仅读取用户所选模式对应的参考文档并严格照其结构执行：
+**渐进式加载**：先读取 [gold-examples.md](./references/gold-examples.md) 对齐模块颗粒度与 SVG 规范，再仅读取用户所选模式对应的参考文档：
 - 选 **开卷自查版** → 读取 [mode-a-openbook.md](./references/mode-a-openbook.md)
 - 选 **一键通关版** → 读取 [mode-b-passguide.md](./references/mode-b-passguide.md)
 - 选 **沉浸刷题版** → 读取 [mode-c-quizapp.md](./references/mode-c-quizapp.md)
 
-**防缩水铁律**：
-- 教材章节多或题库大时，**务必使用并行 `invoke_subagent` 按章/按套卷分波次撰写**，最后拼接总稿；禁止因篇幅长而偷工减料、跳过知识点或省略题干/解析。
-- 涉及核心曲线图/原理图时，制作清晰的内嵌矢量 SVG（通过 `<!-- SVG:KEY -->` 占位符注入）。
+**防缩水与上限释放铁律（详见 [adaptive-tiers.md](./references/adaptive-tiers.md)）**：
+- **单章微批落盘（Tier 1 强制保底）**：先用 `python3 "<SKILL_DIR>/scripts/build_chapters.py" init ...` 建立分章进度表；每轮只撰写 1 章并写盘为 `chapters/chXX.md`，全部完成后执行 `build_chapters.py merge --require-all` 无损拼合。禁止在单条输出里试图一口气写完长书导致缩水。
+- **高阶并发与深度解锁（Tier 2 上限释放）**：具备并发 subagent 与长程推理能力时，优先并行分波次按章深度撰稿，并在总稿中加入「命题基因热力矩阵（Exam DNA）」「跨章复合考法」「一题多解与秒杀验算」「阅卷人扣分陷阱剖析」及合并后的「对抗式终稿自审」。
+- **矢量图形**：涉及核心曲线图/原理图时，制作清晰的内嵌矢量 SVG（通过 `<!-- SVG:KEY -->` 占位符注入）。
 
 ---
 
@@ -128,20 +135,33 @@ metadata:
     --mode <openbook|passguide>
   ```
 - **模式 C（沉浸刷题版）**：
-  按 [mode-c-quizapp.md](./references/mode-c-quizapp.md) 构建单文件离线交互刷题网站 HTML（内嵌 100% 真题题库 + ≥3 套原创仿真模拟卷），若用户同时需要 PDF 则额外生成可打印刷题本与解析本 PDF。
+  **禁止从零手写整套前端 JS/CSS**：只需按 [gold-examples.md](./references/gold-examples.md) 规范产出标准 `questions.json`（或按章/按卷拆为多个 `*.json` 分片放入目录），再调用预制编译器注入 [quiz_template.html](./assets/quiz_template.html)：
+  ```bash
+  python3 "<SKILL_DIR>/scripts/build_quiz_app.py" \
+    --questions "<questions.json 或分片目录>" \
+    --title "<课程名沉浸式交互刷题宝典>" \
+    --out "<课程目录>/01_<课程名>_沉浸式交互刷题宝典.html"
+  ```
+  若用户同时需要 PDF，再额外使用 `md_to_html_pdf.py` 生成可打印《全量题库与模拟卷（试题本+答案解析本）》PDF。
 
 ---
 
 ## Phase 5：全自动质检与视觉验收（交付前必跑）
 
-1. **100% 题目覆盖率 + HTML/LaTeX 零残留核验**：
+1. **100% 题目覆盖率 + 反偷懒严检 + HTML/LaTeX 零残留核验**：
    ```bash
+   # 模式 A / 模式 B 验收：
    python3 "<SKILL_DIR>/scripts/audit_coverage.py" \
      --inventory "<work_dir>/all_questions_inventory.json" \
-     --target "<最终主文件>" --html "<最终.html>" \
-     --pdf "<最终.pdf>" --preview-dir "<work_dir>/qa_previews"
+     --target "<最终.md>" --html "<最终.html>" \
+     --pdf "<最终.pdf>" --preview-dir "<work_dir>/qa_previews" --strict
+
+   # 模式 C（沉浸刷题版）验收：
+   python3 "<SKILL_DIR>/scripts/audit_coverage.py" \
+     --inventory "<work_dir>/all_questions_inventory.json" \
+     --target "<最终刷题.html>" --quiz-html "<最终刷题.html>" --strict
    ```
-   确认输出 `Missing: 0`、`Unreplaced SVG markers: 0`、`Stray LaTeX commands: []`、`Stray $ tokens: 0`。
+   确认输出 `Missing: 0`、`Strict anti-laziness hits: 0`、`Strict bare-stub questions: 0`、`Unreplaced SVG markers: 0`、`Stray LaTeX commands: []`、`Stray $ tokens: 0`（模式 C 还需确认检测出 `['A', 'B', 'C']` 三套模拟卷）。
 2. **视觉/交互验收**：
    - 若生成了 PDF：必须用 `read_file` 查看 `qa_previews/*.png` 至少 4–5 张代表页（卷首/公式/SVG图/计算题/附录），检查无乱码、无 SVG 标签遮挡、无异常空白页后方可交付。
    - 若生成了交互刷题 HTML：用 Node/Python 校验内嵌 JSON 与 `<script>` 语法无误，确保离线可用。

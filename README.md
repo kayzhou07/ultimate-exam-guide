@@ -95,7 +95,19 @@ brew install --cask libreoffice
 
 ---
 
-## 💬 四、日常复用口令（装好以后随时这样对 AI 说）
+## 🛡️ 四、全模型自适应：弱模型保下限，强模型提上限（0 隐私回传）
+
+很多同学会用不同的 AI 跑这份 Skill（甚至直接在 **豆包 / DeepSeek / 通义千问网页版** 里贴链接），仓库通过 **100% 本地闭环的脚本门禁 + 能力分级协议** 保证效果不打折扣（**绝不探测或回传任何模型名与个人数据**）：
+
+| 场景 / 能力层级 | 核心机制 | 实际效果 |
+| :--- | :--- | :--- |
+| **🌐 纯网页无工具版**<br>（豆包 / DS / 千问网页） | 自动切入 `web-chat-fallback.md` 多轮微批陪跑协议 | 不卡死报错，引导分段上传课本/PPT，每轮完整写完 1 章并核对题号进度 |
+| **🧱 全模型强制保底层**<br>（所有带终端的 Agent 必达） | ① `build_chapters.py` **单章微批落盘**；<br>② `gold-examples.md` **照猫画虎金标准样板**；<br>③ 预制 `quiz_template.html` **免手写前端**（只填 JSON）；<br>④ `audit_coverage.py --strict` **反偷懒硬拦截** | 彻底锁死下限：写了「此处略/同上/自行查阅」、漏 1 道真题或算错步骤直接打回重写 |
+| **🚀 高智能模型上限解锁层**<br>（强推理 + 多模态 + 并行调度） | 自动释放 6 项深度加成：多 subagent 并发按章精讲、**命题基因热力矩阵**（轮动押题预警）、跨章串联与一题多解、定制矢量 SVG + PNG 视觉像素巡检、**阅卷人扣分陷阱剖析**、对抗式终稿自审 | 既吃透老师录音语气与原书细节，又产出教材级排版与考场实战策略 |
+
+---
+
+## 💬 五、日常复用口令（装好以后随时这样对 AI 说）
 
 以后再复习别的科目（比如《计量经济学》《高等数学》《计算机网络》），不用再发链接，直接打开新课程文件夹对 AI 说一句就行：
 
@@ -113,7 +125,12 @@ brew install --cask libreoffice
 ultimate-exam-guide/
 ├── AGENTS.md                     # 跨 Agent 自动接管入口（收到链接即按协议初始化）
 ├── SKILL.md                      # Skill 主控流程与触发规范
+├── assets/
+│   └── quiz_template.html        # 模式 C 零依赖单文件离线交互刷题网站预制壳子
 ├── references/
+│   ├── adaptive-tiers.md         # 零回传「保下限 · 提上限」能力分级执行协议
+│   ├── gold-examples.md          # 跨学科 Few-Shot 金标准结构示范与 SVG 安全规范
+│   ├── web-chat-fallback.md      # 豆包 / DeepSeek / 千问等纯网页无工具降级陪跑手册
 │   ├── xuexitong-import.md       # 超星学习通浏览器自动登录与资料/PPT/题库导入指南
 │   ├── mode-a-openbook.md        # 模式 A：开卷自查版制作蓝图
 │   ├── mode-b-passguide.md       # 模式 B：一键通关版制作蓝图
@@ -121,9 +138,11 @@ ultimate-exam-guide/
 └── scripts/
     ├── check_env.py              # 跨平台环境自检脚本（macOS / Windows / Linux）
     ├── extract_materials.py      # 资料自动分类盘点与无损预处理脚本（含 .pptx 纯 Python 兜底）
+    ├── build_chapters.py         # 单章微批进度追踪（progress.json）与无损合并脚本
+    ├── build_quiz_app.py         # 题库 JSON 校验与沉浸刷题 HTML 一键组装编译器
     ├── vision_ocr.swift          # macOS Apple Vision 并行高精度 OCR 脚本
     ├── md_to_html_pdf.py         # Markdown → 离线 HTML + PDF 编译器（WeasyPrint / 浏览器自动兜底）
-    └── audit_coverage.py         # 100% 题目覆盖率、LaTeX 零残留与 PDF 抽页质检
+    └── audit_coverage.py         # 100% 题目覆盖率、反偷懒严检（--strict）与 Quiz/PDF 质检
 ```
 
 ## 📄 License

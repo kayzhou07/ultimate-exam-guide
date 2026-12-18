@@ -9,7 +9,10 @@ If a user gives you this GitHub repository URL (`https://github.com/kayzhou07/ul
      - Antigravity / Gemini CLI: `~/.gemini/config/skills/ultimate-exam-guide`
      - Claude Code: `~/.claude/skills/ultimate-exam-guide`
      - Workspace-local (Cursor / Codex / Cline / Windsurf): `.agents/skills/ultimate-exam-guide`
-3. **Run Phase 0 immediately (DO NOT skip asking the user!)**:
+3. **Check Tool Capability & Adaptive Tier**:
+   - **No Shell / No File-Write tools** (e.g., web chat Doubao / DeepSeek / Qwen): load [`references/web-chat-fallback.md`](./references/web-chat-fallback.md) and guide the user through the multi-turn micro-batch protocol cleanly.
+   - **Local Tools Available**: load [`references/adaptive-tiers.md`](./references/adaptive-tiers.md) (enforce **Tier 1 Floor Guarantee**: single-chapter batching via `build_chapters.py`, zero-code Mode C assembly via `build_quiz_app.py`, and `--strict` anti-laziness gate via `audit_coverage.py`; if strong reasoning/subagent/multimodal capabilities exist, unlock **Tier 2 Ceiling upgrades**). Note: **never detect, log, or transmit the user's model name**.
+4. **Run Phase 0 immediately (DO NOT skip asking the user!)**:
    - Run `python3 <SKILL_DIR>/scripts/check_env.py` to detect OS (`Darwin` / `Windows` / `Linux`), available OCR engine (`apple_vision` / `tesseract` / `agent_vision`), `ffmpeg`, and PDF renderer (`weasyprint` / `browser_headless`).
    - If the user provided a course folder, run `python3 <SKILL_DIR>/scripts/extract_materials.py --course-dir "<COURSE_DIR>" --dry-run`.
    - **Mandatory Upfront Questions** (ask before generating any final guide):
