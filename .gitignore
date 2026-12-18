@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+*.bin
+_提取中间数据/
+_intermediate/
+scripts/vision_ocr
+*.png
+*.jpg
+*.pdf
+*.m4a
